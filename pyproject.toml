@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "attention-trace-viewer"
+version = "0.1.0"
+description = "Standalone tooling for recording, aggregating, and visualizing Transformer attention traces."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Alexander Tsui", email = "alexandertsui1483@gmail.com" }]
+license = "LicenseRef-CUBE3D-Research-Only-RAIL-MS"
+license-files = ["LICENSE"]
+dependencies = [
+    "torch>=2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/AlexanderTsui/AttentionTraceViewer"
+Repository = "https://github.com/AlexanderTsui/AttentionTraceViewer"
+
+[project.scripts]
+attention-trace-viewer = "attention_trace_viewer.__main__:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["attention_trace_viewer*"]
+
+[tool.setuptools.package-data]
+attention_trace_viewer = ["resources/*.html"]

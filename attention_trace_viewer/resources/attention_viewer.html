@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attention Trace Viewer</title>
+  <style>
+    :root {
+      --bg: #f4f2ec;
+      --panel: #fffdf9;
+      --border: #d7d1c7;
+      --text: #1d2228;
+      --muted: #66707a;
+      --accent: #1f77b4;
+      --accent-soft: rgba(31, 119, 180, 0.08);
+      --danger: #d94841;
+      --shadow: 0 14px 28px rgba(23, 29, 33, 0.08);
+      --radius: 18px;
+      font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
+      color: var(--text);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at top left, rgba(31, 119, 180, 0.08), transparent 34%),
+        linear-gradient(180deg, #f7f4ee 0%, #f1ede5 100%);
+      min-height: 100vh;
+    }
+
+    .page {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 16px;
+      padding: 18px;
+    }
+
+    .topbar,
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: end;
+      padding: 16px 18px;
+    }
+
+    .topbar h1 {
+      margin: 0 18px 0 0;
+      font-size: 20px;
+      line-height: 1.1;
+      letter-spacing: 0.02em;
+    }
+
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 180px;
+    }
+
+    .control-group label,
+    .inline-toggle {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    select,
+    button,
+    input[type="file"] {
+      min-height: 40px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: white;
+      padding: 0 12px;
+      color: var(--text);
+      font: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      background: #f8f7f3;
+      transition: background 120ms ease, border-color 120ms ease, transform 120ms ease;
+    }
+
+    button:hover {
+      background: #eef4f9;
+      border-color: #c0d4e3;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .primary {
+      background: #0d5a8c;
+      color: white;
+      border-color: #0d5a8c;
+    }
+
+    .primary:hover {
+      background: #0c4d77;
+      border-color: #0c4d77;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(680px, 1.05fr) minmax(520px, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .panel {
+      padding: 18px;
+    }
+
+    .panel h2 {
+      margin: 0;
+      font-size: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .board-wrap,
+    .attention-panel {
+      display: grid;
+      gap: 14px;
+    }
+
+    .board-canvas-wrap,
+    .attention-canvas-wrap {
+      position: relative;
+      border-radius: 16px;
+      overflow: hidden;
+      background: white;
+      border: 1px solid var(--border);
+    }
+
+    #boardCanvas,
+    #attentionCanvas {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      display: block;
+      background: #fbfaf6;
+    }
+
+    #attentionCanvas {
+      background: white;
+      cursor: grab;
+    }
+
+    #attentionCanvas.dragging {
+      cursor: grabbing;
+    }
+
+    .board-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .board-controls button,
+    .board-controls select {
+      min-width: 92px;
+    }
+
+    .slider-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1 1 260px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .meta-card {
+      background: #f8f6f1;
+      border: 1px solid #e1dbd1;
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+
+    .meta-card .label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .meta-card .value {
+      font-size: 14px;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+
+    .attention-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .inline-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-right: 12px;
+    }
+
+    .inline-toggle input {
+      width: 18px;
+      height: 18px;
+    }
+
+    .attention-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      background: linear-gradient(180deg, rgba(255,255,255,0.92), rgba(250,248,243,0.95));
+      pointer-events: none;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .hint {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+      min-height: 20px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .gradient-bar {
+      width: 180px;
+      height: 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: linear-gradient(90deg, #f7fbff 0%, #6baed6 55%, #08306b 100%);
+    }
+
+    @media (max-width: 1380px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <section class="topbar">
+      <div>
+        <h1>Attention Trace Viewer</h1>
+        <div id="datasetHint" class="hint">Load a raw or aggregate trace to inspect token-wise attention.</div>
+      </div>
+      <div class="control-group">
+        <label for="datasetSelect">Dataset</label>
+        <select id="datasetSelect"></select>
+      </div>
+      <div class="control-group">
+        <label for="layerSelect">Layer</label>
+        <select id="layerSelect"></select>
+      </div>
+      <div class="control-group">
+        <label for="uploadInput">Trace Files</label>
+        <input id="uploadInput" type="file" accept=".pt" multiple>
+      </div>
+      <div class="control-group">
+        <label>&nbsp;</label>
+        <button id="uploadButton" class="primary" type="button">Load Trace Files</button>
+      </div>
+      <div id="statusText" class="status"></div>
+    </section>
+
+    <div class="layout">
+      <section class="panel board-wrap">
+        <h2>Token Board</h2>
+        <div class="board-canvas-wrap">
+          <canvas id="boardCanvas" width="820" height="820"></canvas>
+        </div>
+
+        <div class="board-controls">
+          <button id="playPauseButton" class="primary" type="button">Play</button>
+          <button id="prevButton" type="button">Prev</button>
+          <button id="nextButton" type="button">Next</button>
+          <div class="slider-group">
+            <input id="frameSlider" type="range" min="0" max="0" value="0">
+            <span id="frameLabel">Frame 0 / 0</span>
+          </div>
+          <select id="speedSelect">
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+            <option value="4">4x</option>
+            <option value="8">8x</option>
+          </select>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="label">Prompt</div>
+            <div class="value" id="promptValue">No dataset loaded.</div>
+          </div>
+          <div class="meta-card">
+            <div class="label">Current Frame</div>
+            <div class="value" id="frameMetaValue">-</div>
+          </div>
+          <div class="meta-card">
+            <div class="label">Grid</div>
+            <div class="value" id="gridMetaValue">-</div>
+          </div>
+          <div class="meta-card">
+            <div class="label">Selected Token</div>
+            <div class="value" id="tokenMetaValue">None</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel attention-panel">
+        <div class="attention-toolbar">
+          <h2>Attention Map</h2>
+          <div>
+            <label class="inline-toggle">
+              <input id="attentionToggle" type="checkbox">
+              <span>Show attention map</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="hint">
+          Click a token on the left board to inspect the attention row recorded when that token was first sampled.
+          Aggregate datasets reuse the same interaction, but return the per-position mean row over the aggregated sample set.
+          The heatmap uses blue depth for attention strength. Scroll to zoom, drag to pan, and double-click to reset the view.
+        </div>
+
+        <div class="attention-canvas-wrap">
+          <canvas id="attentionCanvas" width="820" height="820"></canvas>
+          <div id="attentionPlaceholder" class="attention-placeholder">
+            Turn on Attention Map and click a token on the left board.
+          </div>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="label">Attention Event</div>
+            <div class="value" id="attentionMetaValue">-</div>
+          </div>
+          <div class="meta-card">
+            <div class="label">Top Dependencies</div>
+            <div class="value" id="topDepsValue">-</div>
+          </div>
+        </div>
+
+        <div class="legend">
+          <div class="gradient-bar"></div>
+          <div>Darker blue means larger attention weight.</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const BASE_PLAYBACK_FPS = 8;
+    const BOARD_MARGIN = 56;
+    const ARROW_MARGIN = 22;
+    const ATTN_CELL_SIZE = 24;
+
+    const state = {
+      datasetIndex: [],
+      datasetCache: new Map(),
+      boardStateCache: new Map(),
+      attentionCache: new Map(),
+      currentDatasetId: null,
+      currentDataset: null,
+      currentFrameIdx: 0,
+      selectedToken: null,
+      showAttention: false,
+      playbackRate: 1,
+      playing: false,
+      animationHandle: null,
+      lastAnimationTs: 0,
+      attentionRequestSeq: 0,
+      attentionView: {
+        scale: 1,
+        offsetX: 0,
+        offsetY: 0,
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+      },
+    };
+
+    const refs = {
+      datasetHint: document.getElementById("datasetHint"),
+      datasetSelect: document.getElementById("datasetSelect"),
+      layerSelect: document.getElementById("layerSelect"),
+      uploadInput: document.getElementById("uploadInput"),
+      uploadButton: document.getElementById("uploadButton"),
+      statusText: document.getElementById("statusText"),
+      playPauseButton: document.getElementById("playPauseButton"),
+      prevButton: document.getElementById("prevButton"),
+      nextButton: document.getElementById("nextButton"),
+      frameSlider: document.getElementById("frameSlider"),
+      frameLabel: document.getElementById("frameLabel"),
+      speedSelect: document.getElementById("speedSelect"),
+      boardCanvas: document.getElementById("boardCanvas"),
+      promptValue: document.getElementById("promptValue"),
+      frameMetaValue: document.getElementById("frameMetaValue"),
+      gridMetaValue: document.getElementById("gridMetaValue"),
+      tokenMetaValue: document.getElementById("tokenMetaValue"),
+      attentionToggle: document.getElementById("attentionToggle"),
+      attentionCanvas: document.getElementById("attentionCanvas"),
+      attentionPlaceholder: document.getElementById("attentionPlaceholder"),
+      attentionMetaValue: document.getElementById("attentionMetaValue"),
+      topDepsValue: document.getElementById("topDepsValue"),
+    };
+
+    function setStatus(message, isError = false) {
+      refs.statusText.textContent = message || "";
+      refs.statusText.style.color = isError ? "#b42318" : "var(--muted)";
+    }
+
+    async function fetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || `Request failed: ${response.status}`);
+      }
+      return payload;
+    }
+
+    function populateSelect(select, entries, currentValue) {
+      select.innerHTML = "";
+      for (const entry of entries) {
+        const option = document.createElement("option");
+        option.value = entry.value;
+        option.textContent = entry.label;
+        if (entry.value === currentValue) {
+          option.selected = true;
+        }
+        select.appendChild(option);
+      }
+    }
+
+    function getGridShape(dataset) {
+      if (!dataset) {
+        return { cols: 32, rows: 32 };
+      }
+      return {
+        cols: Number(dataset.wrap_width),
+        rows: Number(dataset.grid_rows),
+      };
+    }
+
+    function getBoardGeometry(dataset, canvas) {
+      const { cols, rows } = getGridShape(dataset);
+      const maxBoardWidth = canvas.width - BOARD_MARGIN * 2;
+      const maxBoardHeight = canvas.height - BOARD_MARGIN * 2;
+      const cellSize = Math.max(4, Math.floor(Math.min(maxBoardWidth / cols, maxBoardHeight / rows)));
+      const boardWidth = cellSize * cols;
+      const boardHeight = cellSize * rows;
+      return {
+        cols,
+        rows,
+        cellSize,
+        boardWidth,
+        boardHeight,
+        originX: Math.floor((canvas.width - boardWidth) / 2),
+        originY: Math.floor((canvas.height - boardHeight) / 2),
+      };
+    }
+
+    function getAttentionBoardSize(dataset) {
+      const { cols, rows } = getGridShape(dataset);
+      return {
+        width: cols * ATTN_CELL_SIZE,
+        height: rows * ATTN_CELL_SIZE,
+        cols,
+        rows,
+      };
+    }
+
+    async function refreshDatasetIndex(preferredDatasetId = null) {
+      const payload = await fetchJson("/api/datasets");
+      state.datasetIndex = payload.datasets || [];
+      const entries = state.datasetIndex.map((dataset) => ({
+        value: dataset.dataset_id,
+        label: dataset.label,
+      }));
+      populateSelect(refs.datasetSelect, entries, preferredDatasetId || state.currentDatasetId);
+      if (state.datasetIndex.length === 0) {
+        state.currentDatasetId = null;
+        state.currentDataset = null;
+        state.currentFrameIdx = 0;
+        state.selectedToken = null;
+        renderAll();
+        return;
+      }
+      const nextId =
+        preferredDatasetId && state.datasetIndex.some((item) => item.dataset_id === preferredDatasetId)
+          ? preferredDatasetId
+          : state.currentDatasetId && state.datasetIndex.some((item) => item.dataset_id === state.currentDatasetId)
+            ? state.currentDatasetId
+            : state.datasetIndex[0].dataset_id;
+      await loadDataset(nextId);
+    }
+
+    async function loadDataset(datasetId) {
+      if (!datasetId) {
+        return;
+      }
+      state.currentDatasetId = datasetId;
+      if (!state.datasetCache.has(datasetId)) {
+        const payload = await fetchJson(`/api/datasets/${encodeURIComponent(datasetId)}`);
+        state.datasetCache.set(datasetId, payload.dataset);
+      }
+      state.currentDataset = state.datasetCache.get(datasetId);
+      state.currentFrameIdx = 0;
+      state.selectedToken = null;
+      stopPlayback();
+      ensureBoardStates(state.currentDataset);
+      const layerEntries = state.currentDataset.traced_layers.map((layer) => ({
+        value: layer,
+        label: layer,
+      }));
+      populateSelect(refs.layerSelect, layerEntries, layerEntries[0]?.value || "");
+      refs.frameSlider.max = Math.max(state.currentDataset.total_frames - 1, 0);
+      refs.frameSlider.value = "0";
+      resetAttentionView();
+      renderAll();
+    }
+
+    function ensureBoardStates(dataset) {
+      if (!dataset || state.boardStateCache.has(dataset.dataset_id)) {
+        return;
+      }
+      const unresolved = dataset.unresolved_token_id;
+      const states = [];
+      let current = new Int32Array(dataset.num_shape_tokens);
+      current.fill(unresolved);
+      for (const frame of dataset.frames) {
+        const next = current.slice();
+        frame.updated_positions.forEach((position, index) => {
+          if (position >= 0 && position < next.length) {
+            next[position] = frame.updated_token_ids[index];
+          }
+        });
+        states.push(next);
+        current = next;
+      }
+      state.boardStateCache.set(dataset.dataset_id, states);
+    }
+
+    function getCurrentFrame() {
+      if (!state.currentDataset) {
+        return null;
+      }
+      return state.currentDataset.frames[state.currentFrameIdx] || null;
+    }
+
+    function getBoardState() {
+      if (!state.currentDataset) {
+        return null;
+      }
+      const states = state.boardStateCache.get(state.currentDataset.dataset_id);
+      if (!states || states.length === 0) {
+        return null;
+      }
+      return states[state.currentFrameIdx];
+    }
+
+    function renderAll() {
+      renderBoard();
+      renderMeta();
+      updateControls();
+      updateAttentionPanel();
+    }
+
+    function renderMeta() {
+      const dataset = state.currentDataset;
+      const frame = getCurrentFrame();
+      refs.promptValue.textContent = dataset ? (dataset.prompt || "(prompt unavailable)") : "No dataset loaded.";
+      refs.frameLabel.textContent = dataset
+        ? `Frame ${state.currentFrameIdx + 1} / ${dataset.total_frames}`
+        : "Frame 0 / 0";
+      refs.datasetHint.textContent = dataset
+        ? `${dataset.num_shape_tokens} token(s) arranged as ${dataset.grid_rows} x ${dataset.wrap_width}.`
+        : "Load a raw or aggregate trace to inspect token-wise attention.";
+      if (dataset && dataset.aggregate) {
+        refs.frameMetaValue.textContent = `AGGREGATE | mean over ${dataset.sample_count ?? 0} sample(s)`;
+      } else {
+        refs.frameMetaValue.textContent = frame
+          ? `${String(dataset.method).toUpperCase()} | updated ${frame.updated_positions.length} token(s)`
+          : "-";
+      }
+      refs.gridMetaValue.textContent = dataset
+        ? `${dataset.grid_rows} row(s) x ${dataset.wrap_width} col(s)`
+        : "-";
+      refs.tokenMetaValue.textContent = state.selectedToken === null ? "None" : String(state.selectedToken);
+    }
+
+    function updateControls() {
+      const dataset = state.currentDataset;
+      const totalFrames = dataset ? dataset.total_frames : 0;
+      const canStep = totalFrames > 1;
+      refs.playPauseButton.disabled = !canStep;
+      refs.prevButton.disabled = !dataset || state.currentFrameIdx <= 0;
+      refs.nextButton.disabled = !dataset || state.currentFrameIdx >= totalFrames - 1;
+      refs.frameSlider.disabled = !dataset || totalFrames <= 1;
+    }
+
+    function renderBoard() {
+      const canvas = refs.boardCanvas;
+      const ctx = canvas.getContext("2d");
+      const dataset = state.currentDataset;
+      const frame = getCurrentFrame();
+      const boardState = getBoardState();
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#fbfaf6";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      if (!dataset || !frame || !boardState) {
+        ctx.fillStyle = "#66707a";
+        ctx.font = "16px IBM Plex Sans";
+        ctx.fillText("Load a trace to start.", 32, 42);
+        return;
+      }
+
+      const geometry = getBoardGeometry(dataset, canvas);
+      const targetSet = dataset.aggregate ? new Set() : new Set(frame.target_positions);
+
+      if (frame.focus_row !== null) {
+        ctx.fillStyle = "rgba(31, 119, 180, 0.06)";
+        ctx.fillRect(
+          geometry.originX,
+          geometry.originY + frame.focus_row * geometry.cellSize,
+          geometry.boardWidth,
+          geometry.cellSize
+        );
+        drawArrow(
+          ctx,
+          geometry.originX - ARROW_MARGIN,
+          geometry.originY + frame.focus_row * geometry.cellSize + geometry.cellSize / 2,
+          true
+        );
+        drawArrow(
+          ctx,
+          geometry.originX + geometry.boardWidth + ARROW_MARGIN,
+          geometry.originY + frame.focus_row * geometry.cellSize + geometry.cellSize / 2,
+          false
+        );
+      }
+
+      const totalCells = geometry.cols * geometry.rows;
+      for (let token = 0; token < totalCells; token += 1) {
+        const row = Math.floor(token / geometry.cols);
+        const col = token % geometry.cols;
+        const x = geometry.originX + col * geometry.cellSize;
+        const y = geometry.originY + row * geometry.cellSize;
+        const isRealToken = token < dataset.num_shape_tokens;
+
+        ctx.fillStyle = isRealToken ? "#f7f7f7" : "#f1ede5";
+        ctx.fillRect(x, y, geometry.cellSize, geometry.cellSize);
+        ctx.strokeStyle = "#cfc8bb";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, geometry.cellSize - 1, geometry.cellSize - 1);
+
+        if (!isRealToken) {
+          continue;
+        }
+
+        const sampled = boardState[token] !== dataset.unresolved_token_id;
+        ctx.fillStyle = sampled ? "#f4f5f7" : "#f7f7f7";
+        ctx.fillRect(x, y, geometry.cellSize, geometry.cellSize);
+
+        if (targetSet.has(token)) {
+          ctx.strokeStyle = "#1f77b4";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x + 1.5, y + 1.5, geometry.cellSize - 3, geometry.cellSize - 3);
+        }
+
+        if (sampled) {
+          const redSize = Math.max(4, geometry.cellSize * 0.34);
+          ctx.fillStyle = "#d94841";
+          ctx.fillRect(
+            x + (geometry.cellSize - redSize) / 2,
+            y + (geometry.cellSize - redSize) / 2,
+            redSize,
+            redSize
+          );
+        }
+
+        if (state.selectedToken === token) {
+          ctx.strokeStyle = "#101418";
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(x + 1, y + 1, geometry.cellSize - 2, geometry.cellSize - 2);
+        }
+      }
+    }
+
+    function drawArrow(ctx, x, y, pointsRight) {
+      const size = 12;
+      ctx.fillStyle = "#1f77b4";
+      ctx.beginPath();
+      if (pointsRight) {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - size, y - size * 0.7);
+        ctx.lineTo(x - size, y + size * 0.7);
+      } else {
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + size, y - size * 0.7);
+        ctx.lineTo(x + size, y + size * 0.7);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    async function updateAttentionPanel() {
+      const dataset = state.currentDataset;
+      const layerKey = refs.layerSelect.value;
+      const tokenId = state.selectedToken;
+
+      if (!dataset || !state.showAttention || tokenId === null || !layerKey) {
+        refs.attentionPlaceholder.classList.remove("hidden");
+        refs.attentionPlaceholder.textContent = !dataset
+          ? "Load a trace to inspect attention."
+          : !state.showAttention
+            ? "Turn on Attention Map and click a token on the left board."
+            : "Click a token on the left board.";
+        refs.attentionMetaValue.textContent = "-";
+        refs.topDepsValue.textContent = "-";
+        clearAttentionCanvas();
+        return;
+      }
+
+      const cacheKey = `${dataset.dataset_id}|${layerKey}|${tokenId}`;
+      if (state.attentionCache.has(cacheKey)) {
+        renderAttentionMap(state.attentionCache.get(cacheKey));
+        return;
+      }
+
+      refs.attentionPlaceholder.classList.remove("hidden");
+      refs.attentionPlaceholder.textContent = "Loading attention row...";
+      const requestSeq = ++state.attentionRequestSeq;
+      try {
+        const payload = await fetchJson(
+          `/api/datasets/${encodeURIComponent(dataset.dataset_id)}/attention?token=${encodeURIComponent(tokenId)}&layer=${encodeURIComponent(layerKey)}`
+        );
+        if (requestSeq !== state.attentionRequestSeq) {
+          return;
+        }
+        state.attentionCache.set(cacheKey, payload);
+        renderAttentionMap(payload);
+      } catch (error) {
+        refs.attentionPlaceholder.classList.remove("hidden");
+        refs.attentionPlaceholder.textContent = error.message;
+        refs.attentionMetaValue.textContent = "-";
+        refs.topDepsValue.textContent = "-";
+        clearAttentionCanvas();
+      }
+    }
+
+    function clearAttentionCanvas() {
+      const canvas = refs.attentionCanvas;
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function resetAttentionView() {
+      const canvas = refs.attentionCanvas;
+      const dataset = state.currentDataset;
+      const drawableWidth = canvas.width - 48;
+      const drawableHeight = canvas.height - 48;
+      const board = getAttentionBoardSize(dataset);
+      const fitScale = Math.min(drawableWidth / board.width, drawableHeight / board.height);
+      state.attentionView.scale = fitScale;
+      state.attentionView.offsetX = (canvas.width - board.width * fitScale) / 2;
+      state.attentionView.offsetY = (canvas.height - board.height * fitScale) / 2;
+    }
+
+    function renderAttentionMap(payload) {
+      const dataset = state.currentDataset;
+      const canvas = refs.attentionCanvas;
+      const ctx = canvas.getContext("2d");
+      clearAttentionCanvas();
+
+      if (!payload.sampled || !dataset) {
+        refs.attentionPlaceholder.classList.remove("hidden");
+        refs.attentionPlaceholder.textContent = `Token ${payload.token_id} has not been sampled in this trace yet.`;
+        refs.attentionMetaValue.textContent = "Not sampled yet";
+        refs.topDepsValue.textContent = "-";
+        return;
+      }
+
+      refs.attentionPlaceholder.classList.add("hidden");
+      const row = payload.row;
+      const maxWeight = Math.max(payload.max_weight || 0, 1e-8);
+      const board = getAttentionBoardSize(dataset);
+
+      ctx.save();
+      ctx.translate(state.attentionView.offsetX, state.attentionView.offsetY);
+      ctx.scale(state.attentionView.scale, state.attentionView.scale);
+
+      const totalCells = board.cols * board.rows;
+      for (let token = 0; token < totalCells; token += 1) {
+        const gridRow = Math.floor(token / board.cols);
+        const gridCol = token % board.cols;
+        const x = gridCol * ATTN_CELL_SIZE;
+        const y = gridRow * ATTN_CELL_SIZE;
+        const isRealToken = token < dataset.num_shape_tokens;
+        const weight = isRealToken && token < row.length ? row[token] : 0;
+
+        ctx.fillStyle = isRealToken ? attentionColor(weight, maxWeight) : "#f1ede5";
+        ctx.fillRect(x, y, ATTN_CELL_SIZE, ATTN_CELL_SIZE);
+        ctx.strokeStyle = "#d3dbe3";
+        ctx.lineWidth = 0.7;
+        ctx.strokeRect(x, y, ATTN_CELL_SIZE, ATTN_CELL_SIZE);
+      }
+
+      const scaledCell = ATTN_CELL_SIZE * state.attentionView.scale;
+      if (scaledCell >= 12) {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const fontSize = Math.max(7, Math.min(13, ATTN_CELL_SIZE * 0.38));
+        ctx.font = `${fontSize}px IBM Plex Mono, monospace`;
+        for (let token = 0; token < dataset.num_shape_tokens && token < row.length; token += 1) {
+          const gridRow = Math.floor(token / board.cols);
+          const gridCol = token % board.cols;
+          const x = gridCol * ATTN_CELL_SIZE + ATTN_CELL_SIZE / 2;
+          const y = gridRow * ATTN_CELL_SIZE + ATTN_CELL_SIZE / 2;
+          const weight = row[token];
+          ctx.fillStyle = weight / maxWeight >= 0.52 ? "rgba(255, 255, 255, 0.95)" : "#102a43";
+          ctx.fillText(formatWeight(weight), x, y);
+        }
+      }
+
+      if (state.selectedToken !== null && state.selectedToken < dataset.num_shape_tokens) {
+        const rowIndex = Math.floor(state.selectedToken / board.cols);
+        const colIndex = state.selectedToken % board.cols;
+        ctx.strokeStyle = "#e67e22";
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(
+          colIndex * ATTN_CELL_SIZE + 0.8,
+          rowIndex * ATTN_CELL_SIZE + 0.8,
+          ATTN_CELL_SIZE - 1.6,
+          ATTN_CELL_SIZE - 1.6
+        );
+      }
+
+      ctx.restore();
+
+      const topDeps = (payload.top_tokens || [])
+        .slice(0, 6)
+        .map((item) => `${item.token_id}:${item.weight.toFixed(3)}`)
+        .join(", ");
+      if (payload.aggregate) {
+        const prefixMass = payload.mean_prefix_mass === null || payload.mean_prefix_mass === undefined
+          ? "n/a"
+          : Number(payload.mean_prefix_mass).toFixed(3);
+        const sourcePos = payload.mean_source_query_position === null || payload.mean_source_query_position === undefined
+          ? "n/a"
+          : Number(payload.mean_source_query_position).toFixed(1);
+        refs.attentionMetaValue.textContent =
+          `position ${payload.token_id} | layer ${payload.layer_key} | mean over ${payload.sample_count} sample(s) | count ${payload.count} | mean source ${sourcePos}`;
+        refs.topDepsValue.textContent = `${topDeps || "-"} | prefix mass ${prefixMass}`;
+      } else {
+        refs.attentionMetaValue.textContent =
+          `token ${payload.token_id} | layer ${payload.layer_key} | sampled at frame ${payload.frame_idx}`;
+        refs.topDepsValue.textContent = topDeps || "-";
+      }
+    }
+
+    function attentionColor(weight, maxWeight) {
+      const t = Math.max(0, Math.min(1, weight / maxWeight));
+      const start = [247, 251, 255];
+      const end = [8, 48, 107];
+      const rgb = start.map((value, index) => Math.round(value + (end[index] - value) * t));
+      return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    }
+
+    function formatWeight(weight) {
+      const value = Number(weight);
+      if (!Number.isFinite(value) || value === 0) {
+        return "0";
+      }
+      const absValue = Math.abs(value);
+      if (absValue >= 0.1) {
+        return value.toFixed(2);
+      }
+      if (absValue >= 0.001) {
+        return value.toFixed(3).replace(/^0/, "");
+      }
+      return value.toExponential(1).replace("e-0", "e-").replace("e+0", "e+");
+    }
+
+    function boardTokenFromEvent(event) {
+      const dataset = state.currentDataset;
+      if (!dataset) {
+        return null;
+      }
+      const canvas = refs.boardCanvas;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * (canvas.width / rect.width);
+      const y = (event.clientY - rect.top) * (canvas.height / rect.height);
+      const geometry = getBoardGeometry(dataset, canvas);
+
+      if (
+        x < geometry.originX ||
+        x >= geometry.originX + geometry.boardWidth ||
+        y < geometry.originY ||
+        y >= geometry.originY + geometry.boardHeight
+      ) {
+        return null;
+      }
+      const col = Math.floor((x - geometry.originX) / geometry.cellSize);
+      const row = Math.floor((y - geometry.originY) / geometry.cellSize);
+      const token = row * geometry.cols + col;
+      return token < dataset.num_shape_tokens ? token : null;
+    }
+
+    function setFrame(frameIdx) {
+      if (!state.currentDataset) {
+        return;
+      }
+      const clamped = Math.max(0, Math.min(frameIdx, state.currentDataset.total_frames - 1));
+      state.currentFrameIdx = clamped;
+      refs.frameSlider.value = String(clamped);
+      renderAll();
+    }
+
+    function stopPlayback() {
+      state.playing = false;
+      state.lastAnimationTs = 0;
+      refs.playPauseButton.textContent = "Play";
+    }
+
+    function togglePlayback() {
+      if (!state.currentDataset || state.currentDataset.total_frames <= 1) {
+        return;
+      }
+      state.playing = !state.playing;
+      if (state.playing) {
+        state.lastAnimationTs = 0;
+      }
+      refs.playPauseButton.textContent = state.playing ? "Pause" : "Play";
+    }
+
+    function animationLoop(timestamp) {
+      if (state.playing && state.currentDataset) {
+        const intervalMs = 1000 / (BASE_PLAYBACK_FPS * state.playbackRate);
+        if (!state.lastAnimationTs) {
+          state.lastAnimationTs = timestamp;
+        }
+        if (timestamp - state.lastAnimationTs >= intervalMs) {
+          state.lastAnimationTs = timestamp;
+          if (state.currentFrameIdx >= state.currentDataset.total_frames - 1) {
+            stopPlayback();
+          } else {
+            setFrame(state.currentFrameIdx + 1);
+          }
+        }
+      }
+      state.animationHandle = window.requestAnimationFrame(animationLoop);
+    }
+
+    async function uploadSelectedFiles() {
+      const files = refs.uploadInput.files;
+      if (!files || files.length === 0) {
+        setStatus("Choose one or more .pt trace files first.", true);
+        return;
+      }
+      const formData = new FormData();
+      for (const file of files) {
+        formData.append("files", file);
+      }
+      setStatus(`Uploading ${files.length} file(s)...`);
+      try {
+        const payload = await fetchJson("/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const newestId = payload.datasets[payload.datasets.length - 1].dataset_id;
+        refs.uploadInput.value = "";
+        setStatus(`Loaded ${payload.datasets.length} dataset(s).`);
+        await refreshDatasetIndex(newestId);
+      } catch (error) {
+        setStatus(error.message, true);
+      }
+    }
+
+    function bindEvents() {
+      refs.datasetSelect.addEventListener("change", async (event) => {
+        try {
+          await loadDataset(event.target.value);
+        } catch (error) {
+          setStatus(error.message, true);
+        }
+      });
+
+      refs.layerSelect.addEventListener("change", () => {
+        resetAttentionView();
+        updateAttentionPanel();
+      });
+
+      refs.uploadButton.addEventListener("click", uploadSelectedFiles);
+      refs.playPauseButton.addEventListener("click", togglePlayback);
+      refs.prevButton.addEventListener("click", () => {
+        stopPlayback();
+        setFrame(state.currentFrameIdx - 1);
+      });
+      refs.nextButton.addEventListener("click", () => {
+        stopPlayback();
+        setFrame(state.currentFrameIdx + 1);
+      });
+      refs.frameSlider.addEventListener("input", (event) => {
+        stopPlayback();
+        setFrame(Number(event.target.value));
+      });
+      refs.speedSelect.addEventListener("change", (event) => {
+        state.playbackRate = Number(event.target.value);
+        state.lastAnimationTs = 0;
+      });
+      refs.attentionToggle.addEventListener("change", (event) => {
+        state.showAttention = event.target.checked;
+        resetAttentionView();
+        updateAttentionPanel();
+      });
+      refs.boardCanvas.addEventListener("click", (event) => {
+        const token = boardTokenFromEvent(event);
+        if (token === null) {
+          return;
+        }
+        state.selectedToken = token;
+        renderAll();
+      });
+
+      refs.attentionCanvas.addEventListener("dblclick", () => {
+        resetAttentionView();
+        updateAttentionPanel();
+      });
+      refs.attentionCanvas.addEventListener("mousedown", (event) => {
+        state.attentionView.dragging = true;
+        state.attentionView.lastX = event.clientX;
+        state.attentionView.lastY = event.clientY;
+        refs.attentionCanvas.classList.add("dragging");
+      });
+      window.addEventListener("mouseup", () => {
+        state.attentionView.dragging = false;
+        refs.attentionCanvas.classList.remove("dragging");
+      });
+      window.addEventListener("mousemove", (event) => {
+        if (!state.attentionView.dragging) {
+          return;
+        }
+        state.attentionView.offsetX += event.clientX - state.attentionView.lastX;
+        state.attentionView.offsetY += event.clientY - state.attentionView.lastY;
+        state.attentionView.lastX = event.clientX;
+        state.attentionView.lastY = event.clientY;
+        updateAttentionPanel();
+      });
+      refs.attentionCanvas.addEventListener("wheel", (event) => {
+        if (!state.showAttention || !state.currentDataset) {
+          return;
+        }
+        event.preventDefault();
+        const canvas = refs.attentionCanvas;
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = (event.clientX - rect.left) * (canvas.width / rect.width);
+        const mouseY = (event.clientY - rect.top) * (canvas.height / rect.height);
+        const oldScale = state.attentionView.scale;
+        const zoomFactor = event.deltaY < 0 ? 1.08 : 0.92;
+        const nextScale = Math.max(0.45, Math.min(6.5, oldScale * zoomFactor));
+        const localX = (mouseX - state.attentionView.offsetX) / oldScale;
+        const localY = (mouseY - state.attentionView.offsetY) / oldScale;
+        state.attentionView.scale = nextScale;
+        state.attentionView.offsetX = mouseX - localX * nextScale;
+        state.attentionView.offsetY = mouseY - localY * nextScale;
+        updateAttentionPanel();
+      }, { passive: false });
+    }
+
+    async function init() {
+      bindEvents();
+      resetAttentionView();
+      state.playbackRate = Number(refs.speedSelect.value);
+      state.animationHandle = window.requestAnimationFrame(animationLoop);
+      try {
+        await refreshDatasetIndex();
+        setStatus("Ready.");
+      } catch (error) {
+        setStatus(error.message, true);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
